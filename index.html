@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SDG11 — Community Problem Reporter</title>
+
+  <!-- Leaflet (OpenStreetMap) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-sA+e2w8YwFhV0vF0vPqg6n7s8F4zT0rH8m3k0kQm0jM=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-o9N1j8k6G0y2q6jvQm6G7rKq3Q9qj1i8s4p1vYy2v6M=" crossorigin=""></script>
+
+  <style>
+    :root{
+      --bg:#ffffff;
+      --card:#faf9f7;
+      --text:#2d2a26;
+      --muted:#8b8884;
+      --accent:#c9a551; /* refined gold */
+      --accent2:#e3c98b; /* soft gold */
+      --sakura:#f4e7ec; /* subtle sakura tint */
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{
+      font-family:"Poppins",sans-serif;
+      background:var(--bg);
+      color:var(--text);
+      line-height:1.5;
+    }
+    .container{max-width:1100px;margin:40px auto;padding:20px}
+    header{margin-bottom:20px}
+    h1{
+      font-size:32px;
+      font-weight:700;
+      color:var(--accent);
+      letter-spacing:0.5px;
+      margin-bottom:6px;
+    }
+    p.lead{font-size:14px;color:var(--muted);max-width:520px}
+    .card{
+      background:var(--card);
+      border-radius:14px;
+      padding:24px;
+      border:1px solid #e7e4df;
+      box-shadow:0 4px 14px rgba(0,0,0,0.06);
+    }
+    label{color:var(--accent);font-size:13px;margin-bottom:6px;display:block;font-weight:600}
+    input,textarea,select{
+      width:100%;padding:12px;border-radius:8px;
+      border:1px solid #d9d7d3;background:#fff;
+      color:var(--text);font-size:14px;
+    }
+    input:focus,textarea:focus,select:focus{
+      border-color:var(--accent);
+      outline:none;
+      box-shadow:0 0 0 2px rgba(201,165,81,0.15);
+    }
+    textarea{min-height:120px}
+    #map{height:350px;border-radius:12px;border:2px solid #e7e4df;overflow:hidden}
+    .btn{
+      background:var(--accent);
+      color:white;
+      border:0;padding:12px 18px;border-radius:8px;
+      font-weight:600;cursor:pointer;font-size:14px;
+      transition:0.2s;
+    }
+    .btn:hover{background:var(--accent2)}
+    .ghost{
+      background:transparent;color:var(--muted);
+      border:1px solid #cfcac4;
+    }
+    table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+    table th{color:var(--accent);padding:10px;border-bottom:2px solid #e7e4df;text-align:left;font-weight:600}
+    table td{padding:10px;border-bottom:1px solid #efedea}
+    .thumb{width:70px;height:50px;object-fit:cover;border-radius:6px;border:1px solid #e2dfdb}
+    footer{margin-top:30px;text-align:center;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>SDG 11 — Community Problem Reporter</h1>
+        <p class="lead">Quickly log city problems (waste, flood, unsafe buildings, public space issues) and share with local teams. Built for rapid reporting & civic accountability.</p>
+      </div>
+      <div>
+        <button id="exportCsv" class="btn small">Export CSV</button>
+        <button id="downloadJson" class="btn small ghost">Download JSON</button>
+      </div>
+    </header>
+
+    <section class="card" style="margin-top:16px">
+      <form id="reportForm">
+        <div>
+          <div class="field">
+            <label for="title">Title</label>
+            <input id="title" name="title" required placeholder="e.g. Open drain flooding near barangay hall">
+          </div>
+
+          <div style="display:flex;gap:8px">
+            <div style="flex:1">
+              <label for="reporter">Your name</label>
+              <input id="reporter" name="reporter" placeholder="Optional">
+            </div>
+            <div style="width:220px">
+              <label for="contact">Contact (email / phone)</label>
+              <input id="contact" name="contact" placeholder="Optional">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="category">Category (aligned to SDG11)</label>
+            <select id="category" name="category" required>
+              <option value="">-- choose --</option>
+              <option>Waste management / illegal dumping</option>
+              <option>Flooding / drainage</option>
+              <option>Unsafe building / housing</option>
+              <option>Public transport / roads</option>
+              <option>Public space / parks</option>
+              <option>Air quality / pollution</option>
+              <option>Other</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="description">Description</label>
+            <textarea id="description" name="description" placeholder="Explain what you saw, time, and any urgency (e.g. 'ongoing, children playing nearby')"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="image">Photo (optional)</label>
+            <input id="image" type="file" accept="image/*">
+            <div id="previewWrap" style="margin-top:8px"></div>
+          </div>
+
+          <div class="field">
+            <label for="address">Address / approximate location</label>
+            <input id="address" placeholder="Street name, barangay, landmark">
+            <div class="meta">Tip: click on the map to drop a pin for exact coordinates.</div>
+          </div>
+
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+            <button type="submit" class="btn">Submit report</button>
+            <button id="clearForm" type="button" class="btn ghost small">Clear</button>
+            <div style="margin-left:auto" class="meta">Saved reports: <span id="count">0</span></div>
+          </div>
+        </div>
+
+        <aside class="right-col">
+          <div class="card" style="padding:8px">
+            <strong style="display:block">Pick location</strong>
+            <div id="map"></div>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <input id="lat" placeholder="lat" readonly style="flex:1;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.04)">
+              <input id="lng" placeholder="lng" readonly style="flex:1;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.04)">
+            </div>
+            <div class="meta" style="margin-top:6px">Map: OpenStreetMap (no API key). Click map to mark the incident.</div>
+          </div>
+
+          <div class="card" style="padding:10px">
+            <strong>Share & backend</strong>
+            <p class="meta">This is a static front-end. To push reports to your server, POST to <code>/api/reports</code>. Want a Node/Express backend? I can scaffold it.</p>
+            <button id="sendAll" class="btn ghost small">Send unsent to server</button>
+          </div>
+        </aside>
+      </form>
+
+      <div class="reports-list" id="reportsWrap" style="margin-top:16px">
+        <h3 style="margin:0 0 10px 0">Saved reports</h3>
+        <div class="card">
+          <table id="reportsTable">
+            <thead><tr><th>Title</th><th>Category</th><th>Location</th><th>Photo</th><th>Actions</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <footer>
+        <div>Designed for SDG 11: make cities inclusive, safe, resilient, and sustainable. Use responsibly — sensitive info should be handled by your backend and local authorities.</div>
+      </footer>
+    </section>
+  </div>
+
+  <script>
+    // --- Map setup ---
+    const map = L.map('map', {zoomControl:true}).setView([16.4023, 120.5960], 13); // default Manila coords
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap contributors'}).addTo(map);
+    let marker;
+    map.on('click', (e) => {
+      const {lat,lng} = e.latlng;
+      if(marker) marker.setLatLng(e.latlng);
+      else marker = L.marker(e.latlng).addTo(map);
+      document.getElementById('lat').value = lat.toFixed(6);
+      document.getElementById('lng').value = lng.toFixed(6);
+    });
+
+    // --- Utilities ---
+    function uid(){return 'r_'+Date.now()+'_'+Math.random().toString(36).slice(2,7)}
+    function readFileAsDataURL(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)})}
+
+    // --- Report storage ---
+    const KEY='sdg11_reports'
+    function loadReports(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
+    function saveReports(list){localStorage.setItem(KEY,JSON.stringify(list))}
+
+    // --- DOM refs ---
+    const form=document.getElementById('reportForm');
+    const imageInput=document.getElementById('image');
+    const previewWrap=document.getElementById('previewWrap');
+    const tableBody=document.querySelector('#reportsTable tbody');
+    const countSpan=document.getElementById('count');
+
+    // preview image
+    imageInput.addEventListener('change', async ()=>{
+      previewWrap.innerHTML='';
+      const file=imageInput.files[0];
+      if(!file) return;
+      const data=await readFileAsDataURL(file);
+      const img=document.createElement('img'); img.src=data; img.style.width='120px'; img.style.borderRadius='8px'; previewWrap.appendChild(img);
+    })
+
+    // render
+    function renderReports(){
+      const list=loadReports();
+      tableBody.innerHTML='';
+      countSpan.textContent=list.length;
+      list.slice().reverse().forEach(r=>{
+        const tr=document.createElement('tr');
+        const titleTd=document.createElement('td'); titleTd.innerHTML=`<strong>${escapeHtml(r.title)}</strong><div class='meta'>${escapeHtml(r.reporter||'anonymous')} • ${new Date(r.created).toLocaleString()}</div>`;
+        const catTd=document.createElement('td'); catTd.textContent=r.category;
+        const locTd=document.createElement('td'); locTd.innerHTML=`${r.address||''}<div class='meta'>${r.lat?('lat:'+r.lat+' lng:'+r.lng):'no coords'}</div>`;
+        const photoTd=document.createElement('td'); if(r.photo){const im=document.createElement('img');im.src=r.photo;im.className='thumb';photoTd.appendChild(im)}else photoTd.textContent='—';
+        const actTd=document.createElement('td');
+        const del=document.createElement('button'); del.className='btn small ghost'; del.textContent='Delete'; del.onclick=()=>{if(confirm('Delete this report?')){deleteReport(r.id)}};
+        const send=document.createElement('button'); send.className='btn small'; send.textContent='Send'; send.onclick=()=>sendReportToServer(r.id);
+        actTd.appendChild(send); actTd.appendChild(document.createTextNode(' ')); actTd.appendChild(del);
+
+        tr.appendChild(titleTd); tr.appendChild(catTd); tr.appendChild(locTd); tr.appendChild(photoTd); tr.appendChild(actTd);
+        tableBody.appendChild(tr);
+      })
+    }
+
+    function escapeHtml(s){ if(!s) return ''; return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+    function deleteReport(id){
+      const list=loadReports().filter(r=>r.id!==id); saveReports(list); renderReports();
+    }
+
+    // submit handler
+    form.addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      const title=document.getElementById('title').value.trim();
+      const reporter=document.getElementById('reporter').value.trim();
+      const contact=document.getElementById('contact').value.trim();
+      const category=document.getElementById('category').value;
+      const description=document.getElementById('description').value.trim();
+      const address=document.getElementById('address').value.trim();
+      const lat=document.getElementById('lat').value || null;
+      const lng=document.getElementById('lng').value || null;
+
+      if(!title || !category){alert('Please add a title and choose a category.'); return}
+
+      let photo=null;
+      if(imageInput.files[0]){
+        try{photo=await readFileAsDataURL(imageInput.files[0])}catch(e){console.error(e)}
+      }
+
+      const report={id:uid(),title,reporter,contact,category,description,address,lat,lng,photo,created:Date.now(),sent:false}
+      const list=loadReports(); list.push(report); saveReports(list); renderReports(); form.reset(); previewWrap.innerHTML='';
+      alert('Saved locally — you can export or send to server.');
+    })
+
+    // export CSV
+    document.getElementById('exportCsv').addEventListener('click', ()=>{
+      const list=loadReports(); if(!list.length){alert('No reports to export');return}
+      const headers=['id','title','reporter','contact','category','description','address','lat','lng','created','sent'];
+      const rows=list.map(r=>headers.map(h=>`"${((r[h]||'')+'').replace(/"/g,'""')}"`).join(','))
+      const csv=[headers.join(','),...rows].join('\n')
+      const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='sdg11_reports.csv'; a.click(); URL.revokeObjectURL(url);
+    })
+
+    // download json
+    document.getElementById('downloadJson').addEventListener('click', ()=>{
+      const list=loadReports(); if(!list.length){alert('No reports');return}
+      const blob=new Blob([JSON.stringify(list,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='sdg11_reports.json'; a.click(); URL.revokeObjectURL(url);
+    })
+
+    // send to server (example)
+    async function sendReportToServer(id){
+      const list=loadReports(); const r=list.find(x=>x.id===id); if(!r) return alert('Report not found');
+      // Example POST (uncomment and modify server URL to use)
+      try{
+        /*
+        const res = await fetch('/api/reports', {
+          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(r)
+        });
+        if(!res.ok) throw new Error('Network response not ok');
+        r.sent = true; saveReports(list); renderReports(); alert('Sent to server');
+        */
+        alert('This demo is static. Replace the commented fetch with your backend endpoint (e.g. /api/reports) to send reports.');
+      }catch(err){console.error(err); alert('Failed to send: '+err.message)}
+    }
+
+    document.getElementById('sendAll').addEventListener('click', async ()=>{
+      const list=loadReports(); const unsent=list.filter(r=>!r.sent);
+      if(!unsent.length) return alert('No unsent reports');
+      // In real app, batch-send each report and update r.sent upon success.
+      alert('This demo does not contact a server. I can scaffold a simple Node/Express API to accept these — want that?');
+    })
+
+    document.getElementById('clearForm').addEventListener('click', ()=>{ if(confirm('Clear the form?')) form.reset(); previewWrap.innerHTML=''; })
+
+    // initial render
+    renderReports();
+  </script>
+</body>
+</html>
